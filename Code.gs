@@ -1,3 +1,4 @@
+var APP_VERSION = "v1.1.0";
 var SECRET_TOKEN = "YOUR_SECRET_TOKEN"; // 部署前請改為你自己的密碼，並同步於捷徑設定輸入
 var TIMEZONE = "Asia/Hong_Kong";
 
@@ -605,7 +606,7 @@ function normalizeCategory_(rawCategory, rawNote, validCategories, customRules) 
     var inferredSlot = "";
     if (/(mtr|train|bus|港鐵|輕鐵|light rail|機場快綫|airport express|九巴|kmb|citybus|城巴|龍運|lwb|小巴|minibus|電車|tram|的士|taxi|uber|天星小輪|新渡輪|渡輪|隧道|泊車|車費)/i.test(note)) {
       inferredSlot = "transport";
-    } else if (/(7-eleven|7-11|circle k|ok便利店|譚仔|tamjai|大家樂|大快活|fairwood|美心|麥當勞|mcdonald|starbucks|kfc|肯德基|吉野家|壽司郎|sushiro|元氣|genki|茶餐廳|冰室|米線|燒味|cafe|coffee|oolong|dinner|lunch|breakfast|deliveroo|foodpanda|food\s*panda|pandamart|keeta|openrice|pizza|bakery|餐廳|外賣)/i.test(note)) {
+    } else if (/(7-eleven|7-11|circle k|ok便利店|譚仔|tamjai|大家樂|大快活|fairwood|美心|\bmx\b|麥當勞|mcdonald|starbucks|pacific coffee|chagee|霸王茶姬|kfc|肯德基|吉野家|壽司郎|sushiro|元氣|genki|茶餐廳|冰室|米線|燒味|cafe|coffee|oolong|dinner|lunch|breakfast|deliveroo|foodpanda|food\s*panda|pandamart|keeta|openrice|pizza|bakery|餐廳|外賣)/i.test(note)) {
       inferredSlot = "food";
     } else if (/(百佳|parknshop|惠康|wellcome|屈臣氏|watsons|萬寧|mannings|hktvmall|donki|松本清|759阿信屋|優品360|日本城|ikea|淘寶|拼多多)/i.test(note)) {
       inferredSlot = "shopping";
@@ -668,7 +669,12 @@ function normalizePayment_(rawPayment, validPayments) {
 }
 
 function cleanAutoNote_(rawNote) {
-  var note = String(rawNote || "").replace(/^AUTO\|\|/i, "").replace(/[\r\n]+/g, " ").replace(/\s+/g, " ").trim();
+  var note = String(rawNote || "")
+    .replace(/^AUTO\|\|/i, "")
+    .replace(/^\(Auto\)\s*/i, "")
+    .replace(/[\r\n]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
   if (!note) return "";
   // 清理八達通通知前綴（例如 "HK$4.90 for Train" -> "Train"）
   note = note.replace(/^(?:HK\$|US\$|NT\$|\$|HKD|港幣|港元)\s*[0-9]+(?:,[0-9]{3})*(?:\.[0-9]{1,2})?\s*(?:for|at|於|支付)\s+/i, "").trim();
@@ -724,8 +730,8 @@ function recordExpense_(data) {
     if (cleanAmount <= 0 && isAuto) {
       return ContentService.createTextOutput("Ignored (no charge)");
     }
-    if (isAuto && /(declined|payment failed|transaction failed|rejected|被拒|交易失敗|付款失敗|未能完成)/i.test(String(data.note || ""))) {
-      return ContentService.createTextOutput("Ignored (declined)");
+    if (isAuto && /(declined|payment failed|transaction failed|rejected|trip\s*in\s*progress|card\s*read|被拒|交易失敗|付款失敗|未能完成|行程進行中|車程進行中|只讀)/i.test(String(data.note || ""))) {
+      return ContentService.createTextOutput("Ignored (non-charge alert)");
     }
 
     var lists = getConfigLists_(ss);
@@ -735,6 +741,9 @@ function recordExpense_(data) {
     var finalNote = payInfo.extraNote
       ? (baseNote ? payInfo.extraNote + " " + baseNote : payInfo.extraNote)
       : baseNote;
+    if (isAuto && !/^\(Auto\)/i.test(finalNote)) {
+      finalNote = finalNote ? "(Auto) " + finalNote : "(Auto)";
+    }
 
     var res = getOrCreateMonthSheet_(ss, sheetName);
     if (!res.created && isAuto && isDuplicateAutoExpense_(res.sheet, txDate, payInfo.payment, cleanAmount)) {
@@ -793,7 +802,7 @@ function doGet(e) {
     return recordExpense_(params);
   }
 
-  return ContentService.createTextOutput("Expense Tracker API is ready");
+  return ContentService.createTextOutput("Expense Tracker API " + APP_VERSION + " is ready");
 }
 
 function doPost(e) {
