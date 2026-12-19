@@ -20,14 +20,36 @@ VERSION="${VERSION#V}"
 
 sign_one() {
   local base="$1"
-  local input_file="${base}_v${VERSION}.plist"
-  if [[ ! -f "$input_file" ]]; then
+  local plist_file="${base}_v${VERSION}.plist"
+  local unsigned_file="${base}_v${VERSION}_unsigned.shortcut"
+  local output_file="${base}_v${VERSION}.shortcut"
+  local tmp_dir=""
+  local sign_input=""
+
+  if [[ -f "$unsigned_file" ]]; then
+    sign_input="$unsigned_file"
+  elif [[ -f "$plist_file" ]]; then
+    tmp_dir="$(mktemp -d)"
+    sign_input="${tmp_dir}/${base}_v${VERSION}_unsigned.shortcut"
+    echo "🔄 正在將「${plist_file}」轉換成 binary1 格式..."
+    plutil -convert binary1 "$plist_file" -o "$sign_input"
+  else
     return 1
   fi
 
-  local output_file="${base}_v${VERSION}.shortcut"
-  echo "🔐 正在簽署「${input_file}」（mode: anyone）..."
-  shortcuts sign --mode anyone --input "$input_file" --output "$output_file"
+  rm -f "$output_file"
+  echo "🔐 正在簽署「${base}_v${VERSION}」（mode: anyone）..."
+  shortcuts sign --mode anyone --input "$sign_input" --output "$output_file"
+
+  if [[ -n "$tmp_dir" ]]; then
+    rm -rf "$tmp_dir"
+  fi
+
+  if [[ ! -s "$output_file" ]]; then
+    echo "❌ 簽署失敗：未能產生「${output_file}」"
+    return 1
+  fi
+
   echo "✅ 已產生：$PWD/${output_file}"
   return 0
 }
@@ -40,7 +62,7 @@ for BASE in "極速記帳" "AutoRun"; do
 done
 
 if [[ "$SIGNED_COUNT" -eq 0 ]]; then
-  echo "❌ 搵唔到版本 v${VERSION} 嘅 .plist 檔案。"
+  echo "❌ 搵唔到版本 v${VERSION} 嘅 .plist 檔案或簽署失敗。"
   echo "預期檔案：極速記帳_v${VERSION}.plist 或 AutoRun_v${VERSION}.plist"
   exit 1
 fi
